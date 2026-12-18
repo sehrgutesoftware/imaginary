@@ -1,4 +1,4 @@
-ARG GOLANG_VERSION=1.26
+ARG GOLANG_VERSION=1.27
 ARG DEBIAN_VERSION=trixie
 FROM golang:${GOLANG_VERSION}-${DEBIAN_VERSION} AS builder
 
@@ -16,64 +16,6 @@ RUN DEBIAN_FRONTEND=noninteractive \
     libgsf-1-dev libfftw3-dev liborc-0.4-dev librsvg2-dev libimagequant-dev libheif-dev libvips-dev
 
 WORKDIR ${GOPATH}/src/github.com/h2non/imaginary
-
-# Cache go modules
-COPY go.mod .
-COPY go.sum .
-RUN go mod download
-
-# Copy imaginary sources
-COPY . .
-
-# Run quality control
-RUN go test ./... -test.v -test.coverprofile=atomic .
-
-# Compile imaginary
-RUN go build -a \
-    -o ${GOPATH}/bin/imaginary \
-    -ldflags="-s -w -h -X main.Version=${IMAGINARY_VERSION}" \
-    github.com/h2non/imaginary
-
-
-FROM debian:${DEBIAN_VERSION}-slim
-ARG IMAGINARY_VERSION
-
-# Install build time dependencies
-RUN DEBIAN_FRONTEND=noninteractive \
-    apt-get update && \
-    apt-get install --no-install-recommends -y \
-    ca-certificates \
-    procps libglib2.0-0 libjpeg62-turbo libpng16-16 libopenexr-3-1-30 \
-    libwebp7 libwebpmux3 libwebpdemux2 libtiff6 libgif7 libexif12 libxml2 libpoppler-glib8 \
-    libmagickwand-7.q16-10 libpango-1.0-0 libmatio13 libopenslide0 libjemalloc2 \
-    libgsf-1-114 libfftw3-bin liborc-0.4-0 librsvg2-2 libcfitsio10 libimagequant0 libheif1 libvips42t64 && \
-    apt-get autoremove -y && \
-    apt-get autoclean && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
-
-LABEL maintainer="tomas@aparicio.me" \
-    org.label-schema.description="Fast, simple, scalable HTTP microservice for high-level image processing with first-class Docker support" \
-    org.label-schema.schema-version="1.0" \
-    org.label-schema.url="https://github.com/h2non/imaginary" \
-    org.label-schema.vcs-url="https://github.com/h2non/imaginary" \
-    org.label-schema.version="${IMAGINARY_VERSION}"
-
-COPY --from=builder /go/bin/imaginary /usr/local/bin/imaginary
-
-# Server port to listen
-ENV PORT=9000
-
-# Drop privileges for non-UID mapped environments
-USER nobody
-
-# Run the entrypoint command by default when the container starts.
-ENTRYPOINT ["/usr/local/bin/imaginary"]
-
-# Expose the server TCP port
-EXPOSE ${PORT}
-
 
 # Cache go modules
 COPY go.mod .
